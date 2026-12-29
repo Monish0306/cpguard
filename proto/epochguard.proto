@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package cpguard.v1;
+
+option go_package = "github.com/Monish0306/cpguard/proto;epochpb";
+
+// Control is used by epochctl and the SDK.
+service Control {
+  rpc Submit(SubmitRequest) returns (Epoch);
+  rpc Get(GetRequest) returns (Epoch);
+  rpc List(ListRequest) returns (ListResponse);
+}
+
+// Propagation is one long-lived stream opened by each agent.
+service Propagation {
+  rpc Connect(stream AgentMessage) returns (stream DaemonMessage);
+}
+
+enum EpochKind {
+  EPOCH_KIND_UNSPECIFIED = 0;
+  EPOCH_KIND_CHANGE = 1;
+  EPOCH_KIND_ROLLBACK = 2;
+}
+
+enum EpochState {
+  EPOCH_STATE_UNSPECIFIED = 0;
+  EPOCH_STATE_PENDING = 1;
+  EPOCH_STATE_SHADOW = 2;
+  EPOCH_STATE_CANARY = 3;
+  EPOCH_STATE_SOAK = 4;
+  EPOCH_STATE_PROMOTING = 5;
+  EPOCH_STATE_COMMITTED = 6;
+  EPOCH_STATE_REJECTED = 7;
+  EPOCH_STATE_POISONED = 8;
+  EPOCH_STATE_FAILED = 9;
+}
+
+message Epoch {
+  uint64 id = 1;
+  EpochKind kind = 2;
+  EpochState state = 3;
+  bytes payload = 4;
+  string sha256 = 5;
+  string reason = 6;
+  uint64 parent_lkg_id = 7;
+  int64 created_unix_ms = 8;
+}
+
+message SubmitRequest { bytes payload = 1; }
+message GetRequest { uint64 id = 1; }
+message ListRequest { uint32 limit = 1; }
+message ListResponse { repeated Epoch epochs = 1; }
+
+message AgentMessage {
+  oneof body {
+    Register register = 1;
+    Ack ack = 2;
+    Nack nack = 3;
+    CrashReport crash_report = 4;
+    Heartbeat heartbeat = 5;
+  }
+}
+
+message Register {
+  string region = 1;
+  string agent_id = 2;
+  uint64 lkg_epoch = 3;
+  string lkg_sha256 = 4;
+  uint64 highest_epoch_seen = 5;
+}
+
+message Ack {
+  uint64 epoch_id = 1;
+  string sha256 = 2;
+  bool committed = 3; // false: candidate running, true: saved as LKG
+}
+
+message Nack {
+  uint64 epoch_id = 1;
+  string reason = 2;
+}
+
+message CrashReport {
+  uint64 epoch_id = 1;
+  string sha256 = 2;
+  uint32 crash_count = 3;
+  string detail = 4;
+  uint64 reverted_to_epoch = 5;
+}
+
+message Heartbeat {
+  uint64 active_epoch = 1;
+  bool worker_healthy = 2;
+}
+
+message DaemonMessage {
+  oneof body {
+    Prepare prepare = 1;
+    Commit commit = 2;
+  }
+}
+
+message Prepare { Epoch epoch = 1; }
+
+message Commit {
+  uint64 epoch_id = 1;
+  string sha256 = 2;
+}
