@@ -3,6 +3,47 @@
 cpguard stops one bad configuration from crashing every region and stops
 restarted workers from replaying it.
 
+## System diagram
+
+```mermaid
+flowchart TD
+    CLI["epochctl / SDK"] -->|Submit| P
+    subgraph D["epochd"]
+        P["Pipeline and breaker"] --> LOG["Epoch log"]
+        P --> SB["Sandbox runner"]
+        P --> PR["Prober"]
+    end
+    SB --> BOX["Docker sandbox with the same worker"]
+    P <-->|gRPC stream| C["Canary: agent, worker, LKG"]
+    P <-->|gRPC stream| B["Region B: agent, worker, LKG"]
+    P <-->|gRPC stream| E["Region C: agent, worker, LKG"]
+    PR -.->|real requests| C
+    PR -.-> B
+    PR -.-> E
+```
+
+## Rollout flow
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> SHADOW
+    SHADOW --> REJECTED: test fails
+    SHADOW --> CANARY: test passes
+    CANARY --> SOAK: ACK
+    SOAK --> PROMOTING: healthy
+    PROMOTING --> COMMITTED: all regions pass
+    CANARY --> POISONED: crash or NACK
+    SOAK --> POISONED: breaker trips
+    PROMOTING --> POISONED: breaker trips
+    SHADOW --> FAILED: cannot decide
+    CANARY --> FAILED: cannot decide
+    SOAK --> FAILED: cannot decide
+    PROMOTING --> FAILED: cannot decide
+```
+
+A POISONED or FAILED rollout that reached a region is followed by a new rollback epoch.
+
 ## Components
 
 | Component | Responsibility |
