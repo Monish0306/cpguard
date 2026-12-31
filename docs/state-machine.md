@@ -36,6 +36,7 @@ A rollback carries content already proven good, so it skips SHADOW and CANARY.
 | PROMOTING | ALL_PASS | COMMITTED | All connected regions ACKed; others catch up on Register |
 | PROMOTING | RECOVER | PROMOTING | Send Prepare again |
 | PROMOTING | NACK, CRASH or ACK_TIMEOUT | PROMOTING | Raise an alert and retry |
+| PENDING | RECOVER | PENDING | epochd restarted before starting it |
 
 ## Crash learning job
 

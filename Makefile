@@ -33,3 +33,10 @@ push-b:
 	sh scripts/broadcast.sh deploy/configs/bug-b.json
 push-c:
 	sh scripts/broadcast.sh deploy/configs/bug-c.json
+
+MODULE = github.com/Monish0306/cpguard
+
+.PHONY: proto
+
+proto:
+	protoc -I . --go_out=. --go_opt=module=$(MODULE) --go-grpc_out=. --go-grpc_opt=module=$(MODULE) proto/epochguard.proto
