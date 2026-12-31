@@ -25,3 +25,17 @@ cpguard. Verify each row against the paper before citing it.
 
 - [Clever Cloud, 27 August 2026](https://www.clever.cloud/developers/postmortem/2026-08-27/): a hostname with a trailing slash crashed workers; the same state was replayed. Lesson: never restart from the state that caused the crash.
 - [Google Cloud, June 2025](https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW): a policy with blank fields spread globally and hit an unexercised code path. Lesson: stage data changes as carefully as code.
+
+## Method behind the contribution
+
+| Paper | Idea | What we borrow | What differs |
+|---|---|---|---|
+| [Zeller, FSE 2002](https://dl.acm.org/doi/pdf/10.1145/587051.587053) | Narrow down the cause of a failure by repeated automated testing | Delta debugging | We apply it to config entries and requests during a rollout |
+
+## Prior work search (fill in before claiming novelty)
+
+| Date | Where | Search words | Closest result | How ours differs |
+|---|---|---|---|---|
+| | Google Scholar | configuration rollout crash reproduction | | |
+| | Google Scholar | regression tests from production failures configuration | | |
+| | Google Patents | canary crash test configuration deployment | | |

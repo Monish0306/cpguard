@@ -9,6 +9,8 @@ service Control {
   rpc Submit(SubmitRequest) returns (Epoch);
   rpc Get(GetRequest) returns (Epoch);
   rpc List(ListRequest) returns (ListResponse);
+  rpc Override(OverrideRequest) returns (Epoch);
+  rpc ListAntibodies(ListRequest) returns (ListAntibodiesResponse);
 }
 
 // Propagation is one long-lived stream opened by each agent.
@@ -51,6 +53,31 @@ message GetRequest { uint64 id = 1; }
 message ListRequest { uint32 limit = 1; }
 message ListResponse { repeated Epoch epochs = 1; }
 
+message OverrideRequest {
+  string sha256 = 1; // blocked hash to allow again
+  string who = 2;
+  string why = 3;
+}
+
+// A redacted request: names only, never header values, query values or bodies.
+message ObservedRequest {
+  string method = 1;
+  string host = 2;
+  string path = 3;
+  repeated string header_names = 4;
+}
+
+message Antibody {
+  uint64 id = 1;
+  ObservedRequest template = 2;
+  string signature = 3;
+  uint64 source_epoch = 4;
+  string worker_image = 5;
+  bool disabled = 6;
+}
+
+message ListAntibodiesResponse { repeated Antibody antibodies = 1; }
+
 message AgentMessage {
   oneof body {
     Register register = 1;
@@ -67,6 +94,7 @@ message Register {
   uint64 lkg_epoch = 3;
   string lkg_sha256 = 4;
   uint64 highest_epoch_seen = 5;
+  uint64 previous_lkg_epoch = 6;
 }
 
 message Ack {
@@ -86,6 +114,8 @@ message CrashReport {
   uint32 crash_count = 3;
   string detail = 4;
   uint64 reverted_to_epoch = 5;
+  string signature = 6;
+  repeated ObservedRequest recent_requests = 7;
 }
 
 message Heartbeat {
@@ -97,10 +127,14 @@ message DaemonMessage {
   oneof body {
     Prepare prepare = 1;
     Commit commit = 2;
+    Renew renew = 3;
   }
 }
 
 message Prepare { Epoch epoch = 1; }
+
+// Keeps an uncommitted candidate alive.
+message Renew { uint64 epoch_id = 1; }
 
 message Commit {
   uint64 epoch_id = 1;

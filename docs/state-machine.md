@@ -7,10 +7,10 @@ Any (state, event) pair not listed here is an error and changes nothing.
 
 | From | Event | To | Side effect |
 |---|---|---|---|
-| (none) | SUBMIT | PENDING | Refuse if busy or hash is bad |
+| (none) | SUBMIT | PENDING | Refuse if busy, learning, or hash is blocked |
 | PENDING | START | SHADOW | Start sandbox |
 | SHADOW | SHADOW_PASS | CANARY | Prepare canary |
-| SHADOW | SHADOW_FAIL | REJECTED | Remember hash |
+| SHADOW | SHADOW_FAIL | REJECTED | Remember hash; record the failing test or antibody |
 | SHADOW | INFRA_ERROR | FAILED | After retries |
 | CANARY | ACK | SOAK | Start probes |
 | CANARY | NACK or CRASH | POISONED | Remember hash, roll back |
@@ -36,3 +36,20 @@ A rollback carries content already proven good, so it skips SHADOW and CANARY.
 | PROMOTING | ALL_PASS | COMMITTED | All connected regions ACKed; others catch up on Register |
 | PROMOTING | RECOVER | PROMOTING | Send Prepare again |
 | PROMOTING | NACK, CRASH or ACK_TIMEOUT | PROMOTING | Raise an alert and retry |
+
+## Crash learning job
+
+A job, not an epoch state. It starts when an epoch becomes POISONED by a crash.
+The poisoned epoch stays POISONED.
+
+| From | Event | To | Side effect |
+|---|---|---|---|
+| (none) | CRASH_REPORTED | REPRODUCING | Replay captured requests |
+| REPRODUCING | NOT_REPRODUCED | GAVE_UP | Block hash only, report |
+| REPRODUCING | REPRODUCED | ISOLATING | Delta debugging |
+| ISOLATING | ISOLATED | CHECKING | Replay on LKG |
+| CHECKING | LKG_PASSES | LEARNED | Store antibody |
+| CHECKING | LKG_CRASHES | GAVE_UP | Alert: code bug |
+| any non-final | TIMEOUT or INFRA_ERROR | GAVE_UP | Report |
+
+LEARNED and GAVE_UP are final.
