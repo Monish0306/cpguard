@@ -15,6 +15,7 @@ import (
 
 	"github.com/Monish0306/cpguard/internal/daemon"
 	"github.com/Monish0306/cpguard/internal/epochlog"
+	"github.com/Monish0306/cpguard/internal/sandbox"
 	pb "github.com/Monish0306/cpguard/proto"
 	"google.golang.org/grpc"
 )
@@ -25,6 +26,8 @@ func main() {
 	path := flag.String("db", "data/epochd.db", "epoch log file")
 	regions := flag.String("regions", "canary,region-b,region-c", "region names, canary first")
 	observe := flag.Duration("observe", 15*time.Second, "how long to watch each region")
+	image := flag.String("sandbox-image", "cpguard-agents", "image that holds /sandbox and /worker")
+	docker := flag.String("docker", "docker", "docker command")
 	flag.Parse()
 
 	if err := os.MkdirAll(filepath.Dir(*path), 0o700); err != nil {
@@ -47,7 +50,8 @@ func main() {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	coord := daemon.NewCoordinator(store, strings.Split(*regions, ","), *observe)
+	coord := daemon.NewCoordinator(store, strings.Split(*regions, ","), *observe,
+		sandbox.Docker{Bin: *docker, Image: *image})
 	g := grpc.NewServer()
 	pb.RegisterControlServer(g, srv)
 	pb.RegisterPropagationServer(g, coord)

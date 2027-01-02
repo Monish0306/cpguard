@@ -49,13 +49,18 @@ type Coordinator struct {
 	in       chan incoming
 	sessions map[string]*session
 	cur      rollout
+
+	validator  Validator
+	validating uint64 // epoch in the sandbox
+	verdicts   chan verdict
 }
 
 // NewCoordinator observes each region for observe before moving on.
-func NewCoordinator(l *epochlog.Log, regions []string, observe time.Duration) *Coordinator {
+func NewCoordinator(l *epochlog.Log, regions []string, observe time.Duration, v Validator) *Coordinator {
 	return &Coordinator{
 		log: l, regions: regions, observe: observe,
 		in: make(chan incoming, 64), sessions: map[string]*session{},
+		validator: v, verdicts: make(chan verdict, 1),
 	}
 }
 
@@ -201,7 +206,7 @@ func (c *Coordinator) onFailure(region string, id uint64, ev pipeline.Event, rea
 }
 
 // step advances the epoch in flight as far as current facts allow.
-func (c *Coordinator) step(now time.Time) {
+func (c *Coordinator) step(ctx context.Context, now time.Time) {
 	e, err := c.log.InFlight()
 	if err != nil {
 		log.Printf("read log: %v", err)
@@ -232,7 +237,7 @@ func (c *Coordinator) step(now time.Time) {
 	case pipeline.Pending:
 		c.apply(e.Id, pipeline.Start, "started")
 	case pipeline.Shadow:
-		c.apply(e.Id, pipeline.ShadowPass, "no sandbox until Phase 5")
+		c.startValidation(ctx, e)
 	case pipeline.Canary:
 		ensure(canary)
 		if c.cur.acked[canary] {
@@ -313,7 +318,9 @@ func (c *Coordinator) Run(ctx context.Context) {
 		case in := <-c.in:
 			c.onMessage(in)
 		case now := <-tick.C:
-			c.step(now)
+			c.step(ctx, now)
+		case v := <-c.verdicts:
+			c.onVerdict(v)
 		}
 	}
 }

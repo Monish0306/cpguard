@@ -12,7 +12,9 @@ services:
       dockerfile: deploy/Dockerfile.agents
     command: ["/epochd", "-listen", "0.0.0.0:7070", "-db", "/data/epochd.db"]
     ports: ["127.0.0.1:7070:7070"]
-    volumes: ["epochd:/data"]
+    # Development only: the Docker socket gives this container control of Docker.
+    user: root
+    volumes: ["epochd:/data", "/var/run/docker.sock:/var/run/docker.sock"]
   backend:
     image: cpguard-agents
     command: ["/backend", "-name", "shop-backend"]
