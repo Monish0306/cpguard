@@ -1,0 +1,1 @@
+{"routes":[{"hostname":"shop.test","backends":["http://backend:9000"],"quota_per_min":10000,"strip_prefix":"/api/"}]}

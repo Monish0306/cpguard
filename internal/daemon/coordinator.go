@@ -35,7 +35,8 @@ type rollout struct {
 	acked   map[string]bool
 	region  int       // index being promoted
 	waiting time.Time // when the current region started
-	healthy time.Time // when the current region ACKed
+
+	controlRate float64 // error rate last seen on the old config
 }
 
 // Coordinator drives rollouts over the agent streams. The first region is the
@@ -44,7 +45,6 @@ type Coordinator struct {
 	pb.UnimplementedPropagationServer
 	log     *epochlog.Log
 	regions []string
-	observe time.Duration
 
 	in       chan incoming
 	sessions map[string]*session
@@ -53,14 +53,20 @@ type Coordinator struct {
 	validator  Validator
 	validating uint64 // epoch in the sandbox
 	verdicts   chan verdict
+
+	urls        map[string]string // region -> worker address
+	observer    Observer
+	watching    watchKey
+	cancelWatch context.CancelFunc
+	observed    chan observed
 }
 
-// NewCoordinator observes each region for observe before moving on.
-func NewCoordinator(l *epochlog.Log, regions []string, observe time.Duration, v Validator) *Coordinator {
+// NewCoordinator returns a Coordinator that validates with v and watches with o.
+func NewCoordinator(l *epochlog.Log, regions []string, v Validator, o Observer, urls map[string]string) *Coordinator {
 	return &Coordinator{
-		log: l, regions: regions, observe: observe,
+		log: l, regions: regions, observer: o, urls: urls,
 		in: make(chan incoming, 64), sessions: map[string]*session{},
-		validator: v, verdicts: make(chan verdict, 1),
+		validator: v, verdicts: make(chan verdict, 1), observed: make(chan observed, 1),
 	}
 }
 
@@ -213,6 +219,7 @@ func (c *Coordinator) step(ctx context.Context, now time.Time) {
 		return
 	}
 	if e == nil {
+		c.stopWatch()
 		c.cur = rollout{}
 		return
 	}
@@ -220,7 +227,8 @@ func (c *Coordinator) step(ctx context.Context, now time.Time) {
 		c.cur = rollout{id: e.Id, sent: map[string]bool{}, acked: map[string]bool{}, region: 1}
 	}
 	if c.cur.state != e.State {
-		c.cur.state, c.cur.since, c.cur.waiting, c.cur.healthy = e.State, now, now, time.Time{}
+		c.stopWatch()
+		c.cur.state, c.cur.since, c.cur.waiting = e.State, now, now
 	}
 	for region := range c.cur.sent {
 		c.sendTo(region, &pb.DaemonMessage{Body: &pb.DaemonMessage_Renew{Renew: &pb.Renew{EpochId: e.Id}}})
@@ -248,48 +256,15 @@ func (c *Coordinator) step(ctx context.Context, now time.Time) {
 	case pipeline.Soak:
 		if c.sessions[canary] == nil {
 			c.apply(e.Id, pipeline.InfraError, "canary disconnected")
-		} else if now.Sub(c.cur.since) >= c.observe {
-			c.apply(e.Id, pipeline.SoakPass, "canary stayed up")
+		} else {
+			c.watch(ctx, e, 0)
 		}
 	case pipeline.Promoting:
 		if rollingBack {
 			c.stepRollback(e, now, ensure)
 			return
 		}
-		c.stepPromote(e, now, ensure)
-	}
-}
-
-func (c *Coordinator) stepPromote(e *pb.Epoch, now time.Time, ensure func(string)) {
-	if c.cur.region < len(c.regions) {
-		region := c.regions[c.cur.region]
-		ensure(region)
-		switch {
-		case !c.cur.acked[region]:
-			if now.Sub(c.cur.waiting) > ackTimeout {
-				c.apply(e.Id, pipeline.AckTimeout, "no reply from "+region)
-			}
-			return
-		case c.cur.healthy.IsZero():
-			c.cur.healthy = now
-			return
-		case c.sessions[region] == nil:
-			c.apply(e.Id, pipeline.InfraError, region+" disconnected")
-			return
-		case now.Sub(c.cur.healthy) < c.observe:
-			return
-		}
-		c.cur.region++
-		c.cur.waiting, c.cur.healthy = now, time.Time{}
-		if c.cur.region < len(c.regions) {
-			c.apply(e.Id, pipeline.RegionPass, region+" stayed up")
-			return
-		}
-	}
-	if c.apply(e.Id, pipeline.AllPass, "all regions passed") {
-		for _, region := range c.regions {
-			c.sendTo(region, commitMsg(e))
-		}
+		c.stepPromote(ctx, e, now, ensure)
 	}
 }
 
@@ -321,6 +296,8 @@ func (c *Coordinator) Run(ctx context.Context) {
 			c.step(ctx, now)
 		case v := <-c.verdicts:
 			c.onVerdict(v)
+		case r := <-c.observed:
+			c.onObserved(r)
 		}
 	}
 }

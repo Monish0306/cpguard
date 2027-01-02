@@ -3,6 +3,7 @@ name: cpguard-agents
 x-agent: &agent
   image: cpguard-agents
   depends_on: [epochd, backend]
+  environment: ["CPGUARD_PROBE_TOKEN=${CPGUARD_PROBE_TOKEN:-dev-probe-token}"]
 
 services:
   epochd:
@@ -14,6 +15,7 @@ services:
     ports: ["127.0.0.1:7070:7070"]
     # Development only: the Docker socket gives this container control of Docker.
     user: root
+    environment: ["CPGUARD_PROBE_TOKEN=${CPGUARD_PROBE_TOKEN:-dev-probe-token}"]
     volumes: ["epochd:/data", "/var/run/docker.sock:/var/run/docker.sock"]
   backend:
     image: cpguard-agents

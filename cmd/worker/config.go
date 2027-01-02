@@ -14,6 +14,8 @@ type Route struct {
 	Hostname    string   `json:"hostname"`
 	Backends    []string `json:"backends"`
 	QuotaPerMin *int     `json:"quota_per_min"`
+	StripPrefix string   `json:"strip_prefix,omitempty"`
+	Trace       bool     `json:"trace,omitempty"`
 }
 
 // Config is a full routing snapshot.

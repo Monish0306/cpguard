@@ -45,7 +45,7 @@ func TestSandboxVerdictDecidesNextState(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			c := NewCoordinator(l, []string{"canary"}, time.Second, tt.v)
+			c := NewCoordinator(l, []string{"canary"}, tt.v, nil, nil)
 			c.step(ctx, time.Now()) // PENDING -> SHADOW
 			c.step(ctx, time.Now()) // starts the sandbox
 			select {

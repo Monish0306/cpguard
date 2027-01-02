@@ -37,6 +37,10 @@ func redactPath(p string) string {
 func capture(out io.Writer, next http.Handler) http.Handler {
 	var mu sync.Mutex
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isProbe(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		line, err := json.Marshal(observed{
 			Method:      r.Method,
 			Host:        r.Host,

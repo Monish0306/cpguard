@@ -15,6 +15,7 @@ import (
 
 	"github.com/Monish0306/cpguard/internal/daemon"
 	"github.com/Monish0306/cpguard/internal/epochlog"
+	"github.com/Monish0306/cpguard/internal/probe"
 	"github.com/Monish0306/cpguard/internal/sandbox"
 	pb "github.com/Monish0306/cpguard/proto"
 	"google.golang.org/grpc"
@@ -25,7 +26,9 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:7070", "gRPC address")
 	path := flag.String("db", "data/epochd.db", "epoch log file")
 	regions := flag.String("regions", "canary,region-b,region-c", "region names, canary first")
-	observe := flag.Duration("observe", 15*time.Second, "how long to watch each region")
+	observe := flag.Duration("observe", 30*time.Second, "how long to watch each region")
+	window := flag.Duration("window", 3*time.Second, "breaker window")
+	targets := flag.String("probe", "canary=http://canary:8080,region-b=http://region-b:8080,region-c=http://region-c:8080", "region=URL list")
 	image := flag.String("sandbox-image", "cpguard-agents", "image that holds /sandbox and /worker")
 	docker := flag.String("docker", "docker", "docker command")
 	flag.Parse()
@@ -50,8 +53,15 @@ func main() {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	coord := daemon.NewCoordinator(store, strings.Split(*regions, ","), *observe,
-		sandbox.Docker{Bin: *docker, Image: *image})
+	urls := map[string]string{}
+	for _, pair := range strings.Split(*targets, ",") {
+		if region, url, ok := strings.Cut(pair, "="); ok {
+			urls[region] = url
+		}
+	}
+	prober := probe.Prober{Rate: 20, Duration: *observe, Window: *window, Token: os.Getenv("CPGUARD_PROBE_TOKEN")}
+	coord := daemon.NewCoordinator(store, strings.Split(*regions, ","),
+		sandbox.Docker{Bin: *docker, Image: *image}, prober, urls)
 	g := grpc.NewServer()
 	pb.RegisterControlServer(g, srv)
 	pb.RegisterPropagationServer(g, coord)

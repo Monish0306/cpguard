@@ -53,16 +53,21 @@ func newProxy(ctx context.Context, table map[string]Route) http.Handler {
 			http.Error(w, "unknown host", http.StatusNotFound)
 			return
 		}
+		probed := isProbe(req)
+		req.Header.Del(probeHeader)
 		q := quotaRequest{route: route, allow: make(chan bool, 1)}
-		select {
-		case requests <- q:
-		case <-req.Context().Done():
-			return
+		if !probed { // probes must not use up a route's quota
+			select {
+			case requests <- q:
+			case <-req.Context().Done():
+				return
+			}
+			if !<-q.allow {
+				http.Error(w, "quota exceeded", http.StatusTooManyRequests)
+				return
+			}
 		}
-		if !<-q.allow {
-			http.Error(w, "quota exceeded", http.StatusTooManyRequests)
-			return
-		}
+		req.URL.Path, req.URL.RawPath = applyRules(route, req.URL.Path, req.Header), ""
 		target, err := url.Parse(route.Backends[0])
 		if err != nil {
 			http.Error(w, "bad backend", http.StatusBadGateway)
