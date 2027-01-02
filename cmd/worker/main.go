@@ -28,7 +28,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *listen,
-		Handler:           newProxy(context.Background(), table),
+		Handler:           capture(os.Stdout, newProxy(context.Background(), table)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("worker listening on %s with %d routes", *listen, len(table))

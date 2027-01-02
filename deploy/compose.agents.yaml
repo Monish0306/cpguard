@@ -1,0 +1,39 @@
+name: cpguard-agents
+
+x-agent: &agent
+  image: cpguard-agents
+  depends_on: [epochd, backend]
+
+services:
+  epochd:
+    image: cpguard-agents
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.agents
+    command: ["/epochd", "-listen", "0.0.0.0:7070", "-db", "/data/epochd.db"]
+    ports: ["127.0.0.1:7070:7070"]
+    volumes: ["epochd:/data"]
+  backend:
+    image: cpguard-agents
+    command: ["/backend", "-name", "shop-backend"]
+  canary:
+    <<: *agent
+    command: ["/agent", "-region", "canary", "-daemon", "epochd:7070"]
+    volumes: ["canary:/var/lib/cpguard"]
+    ports: ["8081:8080", "9091:9090"]
+  region-b:
+    <<: *agent
+    command: ["/agent", "-region", "region-b", "-daemon", "epochd:7070"]
+    volumes: ["region-b:/var/lib/cpguard"]
+    ports: ["8082:8080", "9092:9090"]
+  region-c:
+    <<: *agent
+    command: ["/agent", "-region", "region-c", "-daemon", "epochd:7070"]
+    volumes: ["region-c:/var/lib/cpguard"]
+    ports: ["8083:8080", "9093:9090"]
+
+volumes:
+  epochd:
+  canary:
+  region-b:
+  region-c:

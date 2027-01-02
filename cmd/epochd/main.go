@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Monish0306/cpguard/internal/daemon"
 	"github.com/Monish0306/cpguard/internal/epochlog"
@@ -18,10 +20,11 @@ import (
 )
 
 func main() {
-	// Loopback only: there is no authentication yet.
+	// Loopback by default: there is no authentication yet.
 	listen := flag.String("listen", "127.0.0.1:7070", "gRPC address")
 	path := flag.String("db", "data/epochd.db", "epoch log file")
-	simulate := flag.Duration("simulate", 0, "advance rollouts on their own, one step per interval")
+	regions := flag.String("regions", "canary,region-b,region-c", "region names, canary first")
+	observe := flag.Duration("observe", 15*time.Second, "how long to watch each region")
 	flag.Parse()
 
 	if err := os.MkdirAll(filepath.Dir(*path), 0o700); err != nil {
@@ -44,18 +47,24 @@ func main() {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if *simulate > 0 {
-		go srv.Simulate(ctx, *simulate)
-	}
+	coord := daemon.NewCoordinator(store, strings.Split(*regions, ","), *observe)
 	g := grpc.NewServer()
 	pb.RegisterControlServer(g, srv)
+	pb.RegisterPropagationServer(g, coord)
+	done := make(chan struct{})
+	go func() {
+		coord.Run(ctx)
+		close(done)
+	}()
 	go func() {
 		<-ctx.Done()
-		g.GracefulStop()
+		g.Stop() // agent streams never end by themselves
 	}()
 
 	log.Printf("epochd listening on %s", *listen)
 	if err := g.Serve(lis); err != nil {
 		log.Printf("serve: %v", err)
 	}
+	cancel()
+	<-done // do not close the log while the coordinator is using it
 }

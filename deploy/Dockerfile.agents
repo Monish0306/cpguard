@@ -1,0 +1,14 @@
+FROM golang:1.26-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+COPY proto ./proto
+RUN CGO_ENABLED=0 go build -o /out/ ./cmd/epochd ./cmd/agent ./cmd/worker ./cmd/backend
+
+FROM alpine:3
+RUN adduser -D app && mkdir -p /data /var/lib/cpguard && chown app /data /var/lib/cpguard
+COPY --from=build /out/ /
+COPY deploy/configs/good.json /bootstrap.json
+USER app
