@@ -20,8 +20,8 @@ func TestRewrite(t *testing.T) {
 		wantSame  bool
 	}{
 		{
-			name: "replace every backend and preserve unknown fields",
-			config: []byte(`{"unknown_field":{"keep":true},"routes":[{"hostname":"one.test","backends":["http://a:1","http://b:2"],"unknown_route":"kept"},{"hostname":"two.test","backends":["http://c:3"]}]}`),
+			name:      "replace every backend and preserve unknown fields",
+			config:    []byte(`{"unknown_field":{"keep":true},"routes":[{"hostname":"one.test","backends":["http://a:1","http://b:2"],"unknown_route":"kept"},{"hostname":"two.test","backends":["http://c:3"]}]}`),
 			wantHosts: []string{"one.test", "two.test"},
 		},
 		{name: "bad JSON is unchanged", config: []byte(`{"routes":[`), wantSame: true},
